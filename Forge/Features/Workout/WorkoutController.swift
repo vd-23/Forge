@@ -94,6 +94,51 @@ final class WorkoutController {
         return WorkoutSummaryBuilder.build(session: session, finishedAt: finishedAt, history: history)
     }
 
+    /// What Finish did to the routine the workout came from, kept so the
+    /// summary can offer to undo it.
+    struct RoutineChange: Equatable {
+        let routineID: UUID
+        let routineName: String
+        let diff: RoutineSync.Diff
+        let previous: [RoutineSync.PlannedExercise]
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.routineID == rhs.routineID && lhs.diff == rhs.diff
+        }
+    }
+
+    struct FinishResult {
+        /// `nil` when nothing was logged and the workout was discarded.
+        let summary: WorkoutSummary?
+        let routineChange: RoutineChange?
+    }
+
+    /// Finishes the workout and saves any added, removed or reordered
+    /// exercises to its routine. The plan is read before Finish prunes the
+    /// session, so an exercise that was merely skipped stays in the routine.
+    func finishWorkout(_ session: WorkoutSession) -> FinishResult {
+        let plan = RoutineSync.plan(from: session)
+        let routine = session.sourceRoutine
+        let diff = RoutineSync.diff(plan: plan, against: routine)
+        guard let summary = finish(session) else { return FinishResult(summary: nil, routineChange: nil) }
+        guard let diff, let routine else { return FinishResult(summary: summary, routineChange: nil) }
+
+        let previous = RoutineSync.plan(from: routine)
+        updateRoutine(routine, toMatch: plan)
+        return FinishResult(
+            summary: summary,
+            routineChange: RoutineChange(routineID: routine.id, routineName: routine.name, diff: diff, previous: previous)
+        )
+    }
+
+    /// Puts the routine back the way it was before Finish changed it.
+    func undoRoutineChange(_ change: RoutineChange) {
+        let id = change.routineID
+        let descriptor = FetchDescriptor<Routine>(predicate: #Predicate { $0.id == id })
+        guard let routine = try? context.fetch(descriptor).first else { return }
+        updateRoutine(routine, toMatch: change.previous)
+    }
+
     func discard(_ session: WorkoutSession) {
         restTimer.skip()
         context.delete(session)
@@ -252,6 +297,44 @@ final class WorkoutController {
         set.isComplete.toggle()
         set.completedAt = set.isComplete ? .now : nil
         save()
+    }
+
+    // MARK: Records
+
+    /// Bests from finished workouts, per exercise, for the workout in progress.
+    /// History can't change mid-workout, so it's read once per exercise.
+    private var recordCache: (sessionID: UUID, bests: [UUID: PRSet])?
+
+    /// Whether a ticked set beats everything done before in this exercise:
+    /// heavier, or a higher estimated 1RM (more reps at a weight counts), or —
+    /// for bodyweight — more reps. The first time an exercise is done sets no
+    /// record; there is nothing to beat.
+    func isPersonalRecord(_ set: ExerciseSet) -> Bool {
+        guard set.isComplete, !set.isWarmup,
+              let workoutExercise = set.workoutExercise,
+              let session = workoutExercise.session,
+              session.id == activeSession?.id
+        else { return false }
+
+        let previous = previousBests(for: workoutExercise.exerciseID, excluding: session.id)
+        if let weight = set.weightKg {
+            guard let bestWeight = previous.maxWeightKg else { return false }
+            if weight > bestWeight { return true }
+            if let bestE1RM = previous.bestE1RM {
+                return estimatedOneRepMax(weightKg: weight, reps: set.reps) > bestE1RM
+            }
+            return false
+        }
+        guard let bestReps = previous.maxReps else { return false }
+        return set.reps > bestReps
+    }
+
+    private func previousBests(for exerciseID: UUID, excluding sessionID: UUID) -> PRSet {
+        if recordCache?.sessionID != sessionID { recordCache = (sessionID, [:]) }
+        if let cached = recordCache?.bests[exerciseID] { return cached }
+        let bests = personalRecords(finishedSessionInputs(excluding: sessionID), exerciseID: exerciseID)
+        recordCache?.bests[exerciseID] = bests
+        return bests
     }
 
     // MARK: Helpers

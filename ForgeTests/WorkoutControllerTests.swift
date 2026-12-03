@@ -144,6 +144,13 @@ struct WorkoutControllerTests {
     @Test func finishDoesNotTreatTheSessionAsItsOwnHistory() throws {
         let (routine, _, _) = makeRoutine()
         let controller = WorkoutController(context: ctx)
+
+        let earlier = try controller.start(from: routine)
+        let light = try #require(controller.addSet(to: earlier.orderedExercises[0], weightKg: 80, addedWeightKg: nil,
+                                      reps: 4, rpe: nil, isWarmup: false))
+        controller.toggleComplete(light)
+        controller.finish(earlier)
+
         let session = try controller.start(from: routine)
         let set = try #require(controller.addSet(to: session.orderedExercises[0], weightKg: 100, addedWeightKg: nil,
                                     reps: 5, rpe: nil, isWarmup: false))
@@ -151,7 +158,7 @@ struct WorkoutControllerTests {
 
         let summary = try #require(controller.finish(session))
 
-        // A first-ever squat is a PR in all three categories; if the session
+        // Heavier, more reps and a better e1RM than last time; if the session
         // leaked into its own history, none of them would register.
         #expect(summary.prHits.count == 3)
     }

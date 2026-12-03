@@ -7,6 +7,12 @@ struct ExerciseLibraryView: View {
     /// Both scopes come from one query and are split in Swift: `@Query`'s
     /// predicate is fixed at declaration, and a personal library is small.
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
+    @Query(filter: #Predicate<WorkoutSession> { $0.endedAt != nil })
+    private var sessions: [WorkoutSession]
+
+    @AppStorage(Preferences.Key.weightUnit, store: Preferences.defaults)
+    private var unit: WeightUnit = .kg
+    @State private var trends: [UUID: ExerciseTrend] = [:]
 
     @State private var scope: ArchiveScope = .active
     @State private var search = ""
@@ -62,6 +68,7 @@ struct ExerciseLibraryView: View {
             .forgeBackground()
             .navigationTitle("Exercises")
             .searchable(text: $search)
+            .task(id: trendKey) { trends = ExerciseTrend.build(exercises: allExercises, sessions: sessions) }
             .onChange(of: pills) { _, current in
                 if let bodyPart, !current.contains(bodyPart) { self.bodyPart = nil }
             }
@@ -114,16 +121,38 @@ struct ExerciseLibraryView: View {
     // MARK: Rows
 
     private func row(_ exercise: Exercise) -> some View {
-        HStack(spacing: 8) {
+        let color = exercise.primaryBodyPart.group.color
+        return HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 8, height: 8)
             Text(exercise.name)
                 .font(.body)
                 .foregroundStyle(ForgeColor.ink)
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 4)
             if exercise.isBodyweight { Chip("BW") }
             if exercise.isUnilateral { Chip("×2") }
+            if let trend = trends[exercise.id] {
+                Sparkline(points: trend.points, color: color)
+                    .frame(width: 44, height: 18)
+                Text(trend.isReps
+                     ? "\(Int(trend.best)) reps"
+                     : WeightFormatting.display(trend.best, unit: unit, fractionDigits: 1))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(ForgeColor.ink2)
+                    .frame(minWidth: 52, alignment: .trailing)
+            }
         }
         .padding(.vertical, 4)
         .opacity(scope.isArchived ? 0.6 : 1)
+    }
+
+    /// Rebuilt only when the history or the library changes.
+    private var trendKey: Int {
+        var hasher = Hasher()
+        hasher.combine(allExercises.count)
+        hasher.combine(sessions.count)
+        for session in sessions { hasher.combine(session.endedAt) }
+        return hasher.finalize()
     }
 
     @ViewBuilder

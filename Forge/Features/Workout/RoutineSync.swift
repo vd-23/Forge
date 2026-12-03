@@ -31,6 +31,21 @@ enum RoutineSync {
     }
 
     @MainActor
+    /// The routine as it stands, in the same shape — what Undo puts back.
+    static func plan(from routine: Routine) -> [PlannedExercise] {
+        routine.orderedItems.compactMap { item in
+            guard let exercise = item.exercise else { return nil }
+            return PlannedExercise(
+                exercise: exercise,
+                targetSets: item.targetSets,
+                targetRepMin: item.targetRepMin,
+                targetRepMax: item.targetRepMax,
+                restSeconds: item.targetRestSeconds,
+                note: item.note
+            )
+        }
+    }
+
     static func plan(from session: WorkoutSession) -> [PlannedExercise] {
         session.orderedExercises.compactMap { workoutExercise in
             guard let exercise = workoutExercise.exercise else { return nil }

@@ -71,8 +71,8 @@ struct WorkoutSummaryTests {
 
         // Bench beat its old weight and estimated 1RM, but matched its reps.
         #expect(kinds(summary, for: "Bench Press") == [.weight, .e1rm])
-        // Squat has no history at all, so every category is a first.
-        #expect(kinds(summary, for: "Squat") == [.weight, .reps, .e1rm])
+        // Squat has no history at all: a first time sets no record.
+        #expect(kinds(summary, for: "Squat") == [])
     }
 
     @Test func aPlannedButUntrainedExerciseIsNotCountedAsTrained() {

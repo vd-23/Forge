@@ -37,7 +37,13 @@ enum WorkoutSummaryBuilder {
             count + workingSets(exercise.sets).count
         }
 
-        let hits = newPersonalRecords(in: input, history: history).map { hit in
+        // An exercise done for the first time has nothing to beat.
+        let trainedBefore = Set(history.flatMap(\.exercises)
+            .filter { !workingSets($0.sets).isEmpty }
+            .map(\.exercise.id))
+        let hits = newPersonalRecords(in: input, history: history)
+            .filter { trainedBefore.contains($0.exerciseID) }
+            .map { hit in
             PRHitDisplay(exerciseName: names[hit.exerciseID] ?? "Exercise", kind: hit.kind)
         }
 

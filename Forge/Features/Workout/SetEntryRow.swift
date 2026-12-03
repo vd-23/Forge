@@ -50,6 +50,8 @@ struct SetEntryRow: View {
     let isBodyweight: Bool
     let unit: WeightUnit
     let emphasis: SetEmphasis
+    /// A ticked set that beats every earlier one for this exercise.
+    var isRecord: Bool = false
     let onToggleComplete: () -> Void
     let onDelete: () -> Void
 
@@ -97,6 +99,8 @@ struct SetEntryRow: View {
             }
         }
         .padding(.horizontal, isCurrent ? -10 : 0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.55), value: set.isComplete)
+        .animation(.spring(response: 0.4, dampingFraction: 0.5), value: isRecord)
     }
 
     // MARK: Pieces
@@ -157,6 +161,15 @@ struct SetEntryRow: View {
                 .frame(height: 46)
                 .background(ForgeColor.surface, in: .rect(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ForgeColor.hairline, lineWidth: 1))
+            } else if isRecord {
+                Text("PR")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(ForgeColor.gold, in: .capsule)
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+                    .accessibilityLabel("Personal record")
             } else {
                 Text(set.rpe.map { "@\(Self.rpeLabel($0))" } ?? "—")
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -182,7 +195,8 @@ struct SetEntryRow: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 26, height: 26)
-                        .background(ForgeColor.accentFill, in: .circle)
+                        .background(isRecord ? ForgeColor.gold : ForgeColor.accentFill, in: .circle)
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                 } else {
                     Circle()
                         .strokeBorder(ForgeColor.hairline, lineWidth: 1.5)

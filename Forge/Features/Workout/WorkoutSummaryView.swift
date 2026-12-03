@@ -4,12 +4,12 @@ import SwiftUI
 struct WorkoutSummaryView: View {
     let summary: WorkoutSummary
     /// Set when the workout's exercises no longer match the routine it came from.
-    var routineDiff: RoutineSync.Diff? = nil
-    var routineName: String? = nil
-    var onUpdateRoutine: (() -> Void)? = nil
+    /// What Finish saved to the routine, if the workout changed it.
+    var routineChange: WorkoutController.RoutineChange? = nil
+    var onUndoRoutineChange: ((WorkoutController.RoutineChange) -> Void)? = nil
     let onDone: () -> Void
 
-    @State private var routineUpdated = false
+    @State private var routineUndone = false
 
     @AppStorage(Preferences.Key.weightUnit, store: Preferences.defaults)
     private var unit: WeightUnit = .kg
@@ -20,26 +20,33 @@ struct WorkoutSummaryView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     hero
 
-                    if let routineDiff, let routineName {
-                        routineChange(routineDiff, routineName: routineName)
+                    if let routineChange {
+                        routineChangeCard(routineChange)
                     }
 
                     if !summary.bodyParts.isEmpty {
                         SectionLabel("Trained").padding(.top, 4)
                         HStack(spacing: 6) {
                             ForEach(summary.bodyParts, id: \.self) { part in
-                                Chip(part.displayName, tint: ForgeColor.accentInk, fill: ForgeColor.accentSoft)
+                                Chip(part.displayName, tint: part.group.color, fill: part.group.color.opacity(0.14))
                             }
                         }
                     }
 
                     if !summary.prHits.isEmpty {
-                        SectionLabel("Personal records").padding(.top, 4)
+                        Label(
+                            summary.prHits.count == 1 ? "New personal record" : "\(summary.prHits.count) new personal records",
+                            systemImage: "trophy.fill"
+                        )
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(ForgeColor.gold)
+                        .padding(.top, 4)
+                        .symbolEffect(.bounce, options: .nonRepeating)
                         VStack(spacing: 0) {
                             ForEach(Array(summary.prHits.enumerated()), id: \.element.id) { index, hit in
                                 if index > 0 { CardDivider() }
                                 HStack(spacing: 12) {
-                                    Chip("PR", tint: ForgeColor.accentInk, fill: ForgeColor.accentSoft)
+                                    Chip("PR", tint: ForgeColor.gold, fill: ForgeColor.goldSoft)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(hit.exerciseName)
                                             .font(.system(size: 15, weight: .semibold))
@@ -54,7 +61,7 @@ struct WorkoutSummaryView: View {
                                 .padding(.horizontal, 16)
                             }
                         }
-                        .card(padding: 0)
+                        .card(padding: 0, fill: ForgeColor.goldSoft)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -74,29 +81,27 @@ struct WorkoutSummaryView: View {
     }
 
     /// The workout deviated from its routine — offer to make the routine match.
-    private func routineChange(_ diff: RoutineSync.Diff, routineName: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 5) {
-                Image(systemName: routineUpdated ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(ForgeColor.accentInk)
-                SectionLabel(routineUpdated ? "Routine updated" : "Routine changed")
-            }
-            Text(diff.summary)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(ForgeColor.ink)
-            if !routineUpdated, let onUpdateRoutine {
-                HStack(spacing: 10) {
-                    Button("Update \(routineName)") {
-                        onUpdateRoutine()
-                        withAnimation(.snappy) { routineUpdated = true }
-                    }
-                    .buttonStyle(.glassProminent)
-                    Text("or keep it as it was")
-                        .font(ForgeType.meta)
-                        .foregroundStyle(ForgeColor.ink3)
+    private func routineChangeCard(_ change: WorkoutController.RoutineChange) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: routineUndone ? "arrow.uturn.backward.circle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ForgeColor.accentInk)
+                    SectionLabel(routineUndone ? "\(change.routineName) kept as it was" : "\(change.routineName) updated")
                 }
-                .padding(.top, 2)
+                Text(change.diff.summary)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(routineUndone ? ForgeColor.ink3 : ForgeColor.ink)
+                    .strikethrough(routineUndone)
+            }
+            Spacer(minLength: 8)
+            if !routineUndone, let onUndoRoutineChange {
+                Button("Undo") {
+                    onUndoRoutineChange(change)
+                    withAnimation(.snappy) { routineUndone = true }
+                }
+                .buttonStyle(.glass)
             }
         }
         .card()

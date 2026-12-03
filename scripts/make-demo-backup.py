@@ -75,12 +75,14 @@ while day.date() <= now.date():
     start = day + timedelta(hours=random.choice([6, 7, 7, 8]), minutes=random.randint(0, 50))
     t = start
     session_exercises = []
-    for order, lift in enumerate(lifts):
+    # Some days are short on time: fewer exercises, fewer sets.
+    keep = len(lifts) - random.choice([0, 0, 1, 2, 3])
+    for order, lift in enumerate(lifts[:keep]):
         part, bw, uni, rest, base, gain, (lo, hi) = LIFTS[lift]
         weight = round((base + gain * weeks) / 2.5) * 2.5 if not bw else None
         added = round(gain * weeks / 2.5) * 2.5 if bw else None
         sets = []
-        for s in range(4 if order < 2 else 3):
+        for s in range(random.choice([2, 3, 4]) if order >= 2 else 4):
             t += timedelta(seconds=rest + random.randint(20, 60))
             reps = max(lo, hi - s - random.randint(0, 1))
             sets.append({"order": s, "weightKg": weight, "addedWeightKg": added or None, "reps": reps,

@@ -55,7 +55,8 @@ struct HomeView: View {
             }
         }
         .task(id: revision) {
-            summary = HomeSummaryBuilder.build(sessions: sessions, calendar: calendar)
+            let built = HomeSummaryBuilder.build(sessions: sessions, calendar: calendar)
+            withAnimation(.snappy) { summary = built }
         }
     }
 
@@ -119,17 +120,17 @@ struct HomeView: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel("Workouts")
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(summary.thisWeekWorkouts)")
-                        .font(ForgeType.stat)
-                        .foregroundStyle(ForgeColor.ink)
-                    let delta = summary.thisWeekWorkouts - summary.lastWeekWorkouts
-                    if delta != 0 {
-                        Text(delta > 0 ? "+\(delta)" : "\(delta)")
-                            .font(.system(size: 13, weight: .bold).monospacedDigit())
-                            .foregroundStyle(delta > 0 ? ForgeColor.accentInk : ForgeColor.ink3)
-                    }
-                }
+                Text("\(summary.thisWeekWorkouts)")
+                    .font(ForgeType.stat)
+                    .foregroundStyle(ForgeColor.ink)
+                    .contentTransition(.numericText())
+                let week = WeekComparison(this: summary.thisWeekWorkouts, last: summary.lastWeekWorkouts)
+                Label(week.text, systemImage: week.delta > 0 ? "arrow.up" : week.delta < 0 ? "arrow.down" : "equal")
+                    .font(.system(size: 11, weight: .semibold))
+                    .labelStyle(.titleAndIcon)
+                    .foregroundStyle(week.delta > 0 ? Color.green : ForgeColor.ink3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -141,6 +142,7 @@ struct HomeView: View {
                     value: WeightFormatting.number(summary.thisWeekVolumeKg, unit: unit, fractionDigits: 0),
                     unit: unit.rawValue
                 )
+                .contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 18)
@@ -168,9 +170,9 @@ struct HomeView: View {
                     BarMark(
                         x: .value("Day", point.date, unit: .day),
                         y: .value("Volume", WeightFormatting.editableValue(point.value, unit: unit)),
-                        width: .ratio(0.55)
+                        width: .ratio(0.8)
                     )
-                    .cornerRadius(2)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
                     .foregroundStyle(point.date == latest ? ForgeColor.accent : ForgeColor.accent.opacity(0.52))
                 }
                 .chartXScale(domain: window.start...window.end)
@@ -194,7 +196,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .frame(height: 140)
+                .frame(height: 150)
             }
         }
         .card()
@@ -222,9 +224,9 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     Text("PR")
                         .font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(ForgeColor.accentInk)
+                        .foregroundStyle(ForgeColor.gold)
                         .frame(width: 30, height: 22)
-                        .background(ForgeColor.accentSoft, in: .rect(cornerRadius: 7))
+                        .background(ForgeColor.goldSoft, in: .rect(cornerRadius: 7))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.exerciseName)
                             .font(.system(size: 15, weight: .semibold))
@@ -289,6 +291,7 @@ private struct StreakTile: View {
             Text("^[\(days) day](inflect: true)")
                 .font(.system(size: 28, weight: .bold).monospacedDigit())
                 .foregroundStyle(ForgeColor.ink)
+                .contentTransition(.numericText())
         }
         .card(padding: 16)
     }
