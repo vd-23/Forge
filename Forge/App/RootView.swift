@@ -31,6 +31,9 @@ struct RootView: View {
                 .tag(Tab.settings)
         }
         .tint(ForgeColor.accentFill)
+        // Scrolling down shrinks the bar to the current tab's icon, bottom
+        // left; scrolling up or tapping it brings the whole bar back.
+        .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: selectedTab) { _, _ in Haptics.dock() }
         .tabViewBottomAccessory(isEnabled: controller.restTimer.endsAt != nil) {
             RestTimerBar(timer: controller.restTimer, onTap: openActiveWorkout)

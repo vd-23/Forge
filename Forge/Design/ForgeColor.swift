@@ -18,4 +18,7 @@ enum ForgeColor {
     static let accentSoft = Color("AccentSoft")
     static let accentLine = Color("AccentLine")
     static let heatEmpty = Color("HeatEmpty")
+    /// Personal records, wherever they show up.
+    static let gold = Color.dynamic(light: 0xD9930B, dark: 0xFFC53D)
+    static let goldSoft = Color.dynamic(light: 0xFFF3D6, dark: 0x3A2E10)
 }

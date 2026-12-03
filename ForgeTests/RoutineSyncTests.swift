@@ -82,4 +82,53 @@ struct RoutineSyncTests {
         #expect(items[0].targetSets == nil, "Row was added mid-workout with no target")
         #expect(routine.items.count == 2, "Curl's item is gone")
     }
+
+    // MARK: Saved on finish
+
+    @Test func finishingSavesTheChangesToTheRoutine() throws {
+        let (controller, routine, session, exercises) = try setup()
+        controller.addExercise(exercises[2], to: session)
+        controller.toggleComplete(session.orderedExercises[0].orderedSets[0])
+
+        let change = try #require(controller.finishWorkout(session).routineChange)
+
+        #expect(change.diff.added == ["Row"])
+        #expect(routine.orderedItems.map { $0.exercise?.name } == ["Squat", "Curl", "Row"])
+    }
+
+    @Test func skippingAnExerciseDoesNotDropItFromTheRoutine() throws {
+        let (controller, routine, session, exercises) = try setup()
+        controller.addExercise(exercises[2], to: session)
+        controller.toggleComplete(session.orderedExercises[0].orderedSets[0])   // Curl and Row never done
+
+        _ = controller.finishWorkout(session)
+
+        #expect(routine.orderedItems.map { $0.exercise?.name } == ["Squat", "Curl", "Row"])
+    }
+
+    @Test func anUnchangedWorkoutLeavesTheRoutineAlone() throws {
+        let (controller, _, session, _) = try setup()
+        controller.toggleComplete(session.orderedExercises[0].orderedSets[0])
+        #expect(controller.finishWorkout(session).routineChange == nil)
+        #expect(session.endedAt != nil)
+    }
+
+    @Test func undoPutsTheRoutineBackExactly() throws {
+        let (controller, routine, session, exercises) = try setup()
+        routine.orderedItems[1].note = "EZ bar"
+        controller.addExercise(exercises[2], to: session)
+        controller.removeExercise(session.orderedExercises[1])                  // − Curl
+        controller.toggleComplete(session.orderedExercises[0].orderedSets[0])
+
+        let change = try #require(controller.finishWorkout(session).routineChange)
+        #expect(routine.orderedItems.map { $0.exercise?.name } == ["Squat", "Row"])
+
+        controller.undoRoutineChange(change)
+
+        let items = routine.orderedItems
+        #expect(items.map { $0.exercise?.name } == ["Squat", "Curl"])
+        #expect(items[1].targetSets == 2)
+        #expect(items[1].note == "EZ bar")
+        #expect(items[0].targetSets == 3 && items[0].targetRepMin == 5)
+    }
 }

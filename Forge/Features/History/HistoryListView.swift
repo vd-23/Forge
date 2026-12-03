@@ -14,6 +14,14 @@ struct HistoryListView: View {
     @State private var sort: HistorySort = .newest
     @State private var routineFilter: String?
     @State private var pendingDeletion: WorkoutSession?
+    @State private var recordCounts: [UUID: Int] = [:]
+
+    private var recordsKey: Int {
+        var hasher = Hasher()
+        hasher.combine(sessions.count)
+        for session in sessions { hasher.combine(session.endedAt) }
+        return hasher.finalize()
+    }
 
     private var visible: [WorkoutSession] {
         HistoryFiltering.apply(to: sessions, sort: sort, routine: routineFilter)
@@ -40,6 +48,7 @@ struct HistoryListView: View {
             }
             .forgeBackground()
             .navigationTitle("History")
+            .task(id: recordsKey) { recordCounts = SessionRecords.counts(for: sessions) }
             .toolbar {
                 if !sessions.isEmpty {
                     ToolbarItem(placement: .primaryAction) { sortAndFilterMenu }
@@ -99,7 +108,7 @@ struct HistoryListView: View {
         let maxVolume = sessions.map { sessionVolumeKg($0.coreInput) }.max() ?? 0
         return ForEach(sessions) { session in
             NavigationLink(value: session) {
-                HistoryRow(session: session, unit: unit, maxVolumeKg: maxVolume)
+                HistoryRow(session: session, unit: unit, maxVolumeKg: maxVolume, records: recordCounts[session.id] ?? 0)
             }
             .listRowBackground(ForgeColor.surface)
             .listRowSeparatorTint(ForgeColor.divider)
@@ -141,21 +150,50 @@ private struct HistoryRow: View {
     /// Largest volume in the same section, so the bar under each figure reads
     /// relative to its neighbours.
     let maxVolumeKg: Double
+    let records: Int
+
+    /// Groups actually trained, in workout order.
+    private var groups: [MuscleGroup] {
+        var groups: [MuscleGroup] = []
+        for workoutExercise in session.orderedExercises {
+            guard let part = workoutExercise.exercise?.primaryBodyPart else { continue }
+            let group = MuscleGroup(part)
+            if !groups.contains(group) { groups.append(group) }
+        }
+        return groups
+    }
 
     var body: some View {
         let volume = sessionVolumeKg(session.coreInput)
 
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(session.sourceRoutineName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ForgeColor.ink)
+                HStack(spacing: 6) {
+                    Text(session.sourceRoutineName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(ForgeColor.ink)
+                    if records > 0 {
+                        Text(records == 1 ? "PR" : "\(records) PRs")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(ForgeColor.gold)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(ForgeColor.goldSoft, in: .rect(cornerRadius: 6))
+                    }
+                }
                 HStack(spacing: 5) {
                     Text(session.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     if let seconds = session.durationSeconds {
                         Text("·")
                         Text(DurationFormatting.short(seconds: seconds))
                     }
+                    HStack(spacing: 3) {
+                        ForEach(groups, id: \.self) { group in
+                            Circle().fill(group.color).frame(width: 6, height: 6)
+                        }
+                    }
+                    .padding(.leading, 2)
+                    .accessibilityHidden(true)
                 }
                 .font(ForgeType.meta)
                 .foregroundStyle(ForgeColor.ink3)

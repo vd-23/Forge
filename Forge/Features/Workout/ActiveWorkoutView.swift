@@ -21,11 +21,15 @@ struct ActiveWorkoutView: View {
     @State private var summary: WorkoutSummary?
     /// What the workout looked like at Finish, captured before pruning, and
     /// how it differs from the routine — drives the "update routine?" offer.
-    @State private var routinePlan: [RoutineSync.PlannedExercise] = []
-    @State private var routineDiff: RoutineSync.Diff?
+    @State private var routineChange: WorkoutController.RoutineChange?
     /// The exercise whose set table is open. `nil` means "whichever is next":
     /// the first with an unticked set, so finishing one advances to the next.
     @State private var expandedID: PersistentIdentifier?
+    /// Set while a card is being dragged. The open card closes for the drag:
+    /// it's several times taller than a closed one, and dragging past it made
+    /// the list swap back and forth, buzzing on every swap. Whatever was open
+    /// reopens when the card is dropped.
+    @State private var reopenAfterDrag: PersistentIdentifier??
 
     /// Bound rather than read once, so switching units in Settings re-renders
     /// every weight field on this screen immediately.
@@ -49,9 +53,10 @@ struct ActiveWorkoutView: View {
             progressHeader
                 .workoutRow(top: 8, bottom: 4)
                 .moveDisabled(true)
+                .background(ListDragObserver(onChange: dragChanged))
 
             ForEach(exercises, id: \.persistentModelID) { workoutExercise in
-                let isExpanded = workoutExercise.persistentModelID == resolvedExpandedID
+                let isExpanded = reopenAfterDrag == nil && workoutExercise.persistentModelID == resolvedExpandedID
                 WorkoutExerciseCard(
                     workoutExercise: workoutExercise,
                     sessionID: session.id,
@@ -154,12 +159,10 @@ struct ActiveWorkoutView: View {
         .sheet(item: $summary) { summary in
             WorkoutSummaryView(
                 summary: summary,
-                routineDiff: routineDiff,
-                routineName: session.sourceRoutine?.name,
-                onUpdateRoutine: routineDiff == nil ? nil : {
-                    guard let routine = session.sourceRoutine else { return }
-                    Haptics.success()
-                    controller.updateRoutine(routine, toMatch: routinePlan)
+                routineChange: routineChange,
+                onUndoRoutineChange: { change in
+                    Haptics.tap()
+                    controller.undoRoutineChange(change)
                 }
             ) {
                 self.summary = nil
@@ -228,6 +231,18 @@ struct ActiveWorkoutView: View {
 
     // MARK: Actions
 
+    private func dragChanged(_ dragging: Bool) {
+        if dragging {
+            guard reopenAfterDrag == nil else { return }
+            withAnimation(.snappy) { reopenAfterDrag = .some(resolvedExpandedID) }
+        } else if let reopen = reopenAfterDrag {
+            withAnimation(.snappy) {
+                expandedID = reopen
+                reopenAfterDrag = nil
+            }
+        }
+    }
+
     private func editNote(_ workoutExercise: WorkoutExercise) {
         Haptics.tap()
         noteDraft = workoutExercise.note ?? ""
@@ -256,13 +271,11 @@ struct ActiveWorkoutView: View {
     /// A workout with nothing ticked off is discarded rather than summarised,
     /// so it never becomes an empty row in history.
     private func finish() {
-        let plan = RoutineSync.plan(from: session)
-        let diff = RoutineSync.diff(plan: plan, against: session.sourceRoutine)
-        if let finished = controller.finish(session) {
+        let result = controller.finishWorkout(session)
+        if let finished = result.summary {
             Haptics.success()
             AutoBackup.shared.runQuietly(context: modelContext)
-            routinePlan = plan
-            routineDiff = diff
+            routineChange = result.routineChange
             summary = finished
         } else {
             Haptics.warning()

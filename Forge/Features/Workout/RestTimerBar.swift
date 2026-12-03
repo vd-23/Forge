@@ -30,17 +30,28 @@ struct RestTimerBar: View {
     private func expanded(remaining: Int) -> some View {
         HStack(spacing: 10) {
             Button(action: onTap) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionLabel("Rest")
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionLabel("Rest")
                         Text(Self.clock(remaining))
-                            .font(.system(size: 28, weight: .bold).monospacedDigit())
+                            .font(.system(size: 26, weight: .bold).monospacedDigit())
                             .foregroundStyle(ForgeColor.ink)
-                        if let note = timer.note {
-                            Text(note)
-                                .font(ForgeType.meta)
-                                .foregroundStyle(ForgeColor.ink2)
-                                .lineLimit(1)
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(.snappy, value: remaining)
+                    }
+                    if let note = timer.note {
+                        let parts = Self.split(note)
+                        VStack(alignment: .leading, spacing: 1) {
+                            if let caption = parts.caption {
+                                Text(caption)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(ForgeColor.ink3)
+                            }
+                            Text(parts.text)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(ForgeColor.ink)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.85)
                         }
                     }
                 }
@@ -67,7 +78,11 @@ struct RestTimerBar: View {
                 Text(Self.clock(remaining))
                     .font(.system(size: 15, weight: .bold).monospacedDigit())
                 if let note = timer.note {
-                    Text(note).font(ForgeType.meta).foregroundStyle(ForgeColor.ink2)
+                    let parts = Self.split(note)
+                    Text([parts.caption, parts.text].compactMap { $0 }.joined(separator: " · "))
+                        .font(ForgeType.meta)
+                        .foregroundStyle(ForgeColor.ink2)
+                        .lineLimit(1)
                 }
             }
             .foregroundStyle(ForgeColor.ink)
@@ -75,6 +90,15 @@ struct RestTimerBar: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 14)
+    }
+
+    /// "next: set 3" reads as a caption over "Set 3", so it fits beside the
+    /// clock instead of being cut off.
+    static func split(_ note: String) -> (caption: String?, text: String) {
+        let prefix = "next: "
+        guard note.hasPrefix(prefix) else { return (nil, note.prefix(1).uppercased() + note.dropFirst()) }
+        let rest = note.dropFirst(prefix.count)
+        return ("Next", rest.prefix(1).uppercased() + rest.dropFirst())
     }
 
     static func clock(_ seconds: Int) -> String {

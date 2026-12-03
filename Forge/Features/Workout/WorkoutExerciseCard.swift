@@ -199,9 +199,13 @@ struct WorkoutExerciseCard: View {
                     isBodyweight: isBodyweight,
                     unit: unit,
                     emphasis: emphasis,
+                    isRecord: controller.isPersonalRecord(set),
                     onToggleComplete: {
                         controller.toggleComplete(set)
-                        if set.isComplete { onSetCompleted?(workoutExercise, set) }
+                        if set.isComplete {
+                            if controller.isPersonalRecord(set) { Haptics.success() }
+                            onSetCompleted?(workoutExercise, set)
+                        }
                     },
                     onDelete: { controller.deleteSet(set) }
                 )

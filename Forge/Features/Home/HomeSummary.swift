@@ -22,6 +22,22 @@ struct HeatmapWeek: Identifiable {
     var id: Date { start }
 }
 
+/// "1 more than last week" — the workouts delta, in words.
+struct WeekComparison {
+    let this: Int
+    let last: Int
+
+    var delta: Int { this - last }
+
+    var text: String {
+        switch delta {
+        case 0: "Same as last week"
+        case let d where d > 0: "\(d) more than last week"
+        default: "\(-delta) fewer than last week"
+        }
+    }
+}
+
 struct HomePRRow: Identifiable {
     let id = UUID()
     let exerciseName: String
